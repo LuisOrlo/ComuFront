@@ -91,6 +91,7 @@ export function CursoAsistenciaSection({ cursoId, cursoNombre, modulos }: Props)
   const [claseTema, setClaseTema] = useState("")
   const [originalTema, setOriginalTema] = useState("")
   const [saving, setSaving] = useState(false)
+  const [limpiando, setLimpiando] = useState(false)
   const [exporting, setExporting] = useState(false)
 
   // Filtro de búsqueda para la vista inicial
@@ -430,6 +431,71 @@ export function CursoAsistenciaSection({ cursoId, cursoNombre, modulos }: Props)
       toast.error("Error al guardar la asistencia")
     } finally {
       setSaving(false)
+    }
+  }
+
+  // Limpiar/anular por completo la asistencia de la clase (Exclusivo Administrador)
+  const handleLimpiarAsistencia = async () => {
+    if (!selectedClase) return
+    setLimpiando(true)
+    try {
+      await instructorService.limpiarAsistencia(selectedClase.id)
+
+      setModulosData((prev) =>
+        prev.map((m) => ({
+          ...m,
+          clases: m.clases.map((c) =>
+            c.id === selectedClase.id
+              ? {
+                  ...c,
+                  asistencia_registrada: false,
+                  asistencias_presentes: 0,
+                  observaciones: "",
+                  tema: "",
+                }
+              : c
+          ),
+          registradas: m.clases.filter((c) =>
+            c.id === selectedClase.id ? false : c.asistencia_registrada
+          ).length,
+        }))
+      )
+
+      setSelectedClase((prev) =>
+        prev
+          ? {
+              ...prev,
+              asistencia_registrada: false,
+              asistencias_presentes: 0,
+              observaciones: "",
+              tema: "",
+            }
+          : null
+      )
+
+      setClaseObservaciones("")
+      setOriginalObservaciones("")
+      setClaseTema("")
+      setOriginalTema("")
+
+      const estadoInicial: Record<string, AsistenciaRegistro> = {}
+      estudiantes.forEach((e) => {
+        estadoInicial[e.id] = { asistio: true, estado: "presente" }
+      })
+      setAsistenciasLocal(estadoInicial)
+      setOriginalAsistencias(JSON.parse(JSON.stringify(estadoInicial)))
+
+      // Recalcular estadísticas y porcentaje de asistencia de los estudiantes
+      instructorService
+        .getEstudiantesCurso(cursoId)
+        .then((data) => setEstudiantes([...data].sort(compararEstudiantesPorApellido)))
+        .catch(() => {})
+
+      toast.success("Asistencia de la clase limpiada exitosamente")
+    } catch {
+      toast.error("Error al limpiar la asistencia de la clase")
+    } finally {
+      setLimpiando(false)
     }
   }
 
@@ -1156,6 +1222,8 @@ export function CursoAsistenciaSection({ cursoId, cursoNombre, modulos }: Props)
       totalClasesPendientes={totalClasesPendientes}
       progresoGeneralPct={progresoGeneralPct}
       onVolver={() => setViewMode("overview")}
+      onLimpiarAsistencia={handleLimpiarAsistencia}
+      limpiando={limpiando}
     />
       {pdfPreviewModal}
     </>

@@ -25,10 +25,12 @@ import {
   PanelRightOpen,
   BookOpen,
   AlertCircle,
+  Trash2,
 } from "lucide-react"
 import { parseLocalDate } from "@/lib/utils"
 import type { EstudianteCurso, ClaseItem } from "@/services/instructor.service"
 import { cursosService } from "@/services/cursos.service"
+import { ConfirmationModal } from "@/components/ConfirmationModal"
 import { toast } from "sonner"
 
 export interface ModuloItem {
@@ -141,6 +143,8 @@ interface CursoAsistenciaWorkspaceProps {
   totalClasesPendientes: number
   progresoGeneralPct: string
   onVolver: () => void
+  onLimpiarAsistencia?: () => Promise<void>
+  limpiando?: boolean
 }
 
 export function CursoAsistenciaWorkspace({
@@ -161,6 +165,8 @@ export function CursoAsistenciaWorkspace({
   setClaseTema,
   saving,
   hayCambiosPendientes = true,
+  onLimpiarAsistencia,
+  limpiando = false,
   handleToggleEstado,
   handleMarcarTodos,
   handleDescartarCambios,
@@ -196,6 +202,7 @@ export function CursoAsistenciaWorkspace({
   const [editHoraInicio, setEditHoraInicio] = useState("")
   const [editHoraFin, setEditHoraFin] = useState("")
   const [editClaseSaving, setEditClaseSaving] = useState(false)
+  const [confirmLimpiarOpen, setConfirmLimpiarOpen] = useState(false)
 
   // Filtrado de módulos para el drawer del cronograma
   const modulosFiltrados = useMemo(() => {
@@ -616,21 +623,43 @@ export function CursoAsistenciaWorkspace({
 
           {/* ─── FOOTER DE ACCIONES ─── */}
           <div className="p-3.5 sm:p-4 bg-[#f8faff] border-t border-[#e5eeff] space-y-1.5">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={handleDescartarCambios}
-                disabled={saving}
-                className="w-full sm:w-auto px-3.5 py-2 rounded-lg bg-white hover:bg-[#eff4ff] text-[#0b1c30] text-xs font-semibold transition-all border border-[#e5eeff] shadow-xs disabled:opacity-50 flex items-center justify-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#76777d]" />
-                <span>Descartar cambios</span>
-              </button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+              {/* Acción exclusiva Admin: Limpiar asistencia si la clase ya fue registrada */}
+              <div>
+                {isAdmin && selectedClase.asistencia_registrada && onLimpiarAsistencia && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLimpiarOpen(true)}
+                    disabled={saving || limpiando}
+                    className="w-full sm:w-auto px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition-all border border-red-200 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    title="Eliminar la asistencia registrada y dejar esta clase como pendiente"
+                  >
+                    {limpiando ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                    )}
+                    <span>Limpiar asistencia</span>
+                  </button>
+                )}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => handleGuardar(false)}
-                disabled={saving || !puedeGuardar || (selectedClase.asistencia_registrada && !hayCambiosPendientes)}
+              {/* Acciones principales */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleDescartarCambios}
+                  disabled={saving || limpiando}
+                  className="w-full sm:w-auto px-3.5 py-2 rounded-lg bg-white hover:bg-[#eff4ff] text-[#0b1c30] text-xs font-semibold transition-all border border-[#e5eeff] shadow-xs disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#76777d]" />
+                  <span>Descartar cambios</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleGuardar(false)}
+                  disabled={saving || limpiando || !puedeGuardar || (selectedClase.asistencia_registrada && !hayCambiosPendientes)}
                 title={
                   !puedeGuardar
                     ? "Completa el tema y las observaciones obligatorias para guardar"
@@ -657,7 +686,7 @@ export function CursoAsistenciaWorkspace({
               <button
                 type="button"
                 onClick={() => handleGuardar(true)}
-                disabled={saving || !puedeGuardar}
+                disabled={saving || limpiando || !puedeGuardar}
                 title={
                   !puedeGuardar
                     ? "Completa el tema y las observaciones obligatorias para guardar"
@@ -681,6 +710,7 @@ export function CursoAsistenciaWorkspace({
                 )}
               </button>
             </div>
+          </div>
 
             {!puedeGuardar && (
               <p className="text-[11px] text-amber-700 font-medium flex items-center justify-center sm:justify-end gap-1.5 pt-0.5">
@@ -1135,6 +1165,25 @@ export function CursoAsistenciaWorkspace({
           </div>,
           document.body
         )}
+
+      {/* Modal de confirmación para limpiar asistencia (Exclusivo Administrador) */}
+      <ConfirmationModal
+        isOpen={confirmLimpiarOpen}
+        title="Limpiar Asistencia de la Clase"
+        message="¿Estás seguro de que deseas limpiar la asistencia de esta clase? Se eliminarán todas las asistencias marcadas de los estudiantes, el tema y las observaciones, dejando la clase en estado Pendiente como si no hubiese sido registrada."
+        confirmText="Sí, limpiar asistencia"
+        cancelText="Cancelar"
+        isDangerous
+        isLoading={limpiando}
+        icon="trash"
+        onConfirm={async () => {
+          if (onLimpiarAsistencia) {
+            await onLimpiarAsistencia()
+            setConfirmLimpiarOpen(false)
+          }
+        }}
+        onCancel={() => setConfirmLimpiarOpen(false)}
+      />
     </div>
   )
 }

@@ -212,6 +212,11 @@ export const instructorService = {
     return response.data
   },
 
+  async limpiarAsistencia(claseId: string): Promise<{ mensaje: string; datos?: unknown }> {
+    const response = await api.delete(`/instructor/clases/${claseId}/asistencia`)
+    return response.data
+  },
+
   async registrarNotas(moduloId: string, notas: Array<{
     matricula_id: string
     calificacion: number
