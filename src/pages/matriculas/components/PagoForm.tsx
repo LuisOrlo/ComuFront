@@ -311,7 +311,86 @@ export function PagoForm({
           })()}
         </div>
       </div>
-      <div className="flex justify-between pt-4"><button onClick={onBack} className="px-5 py-2.5 rounded-lg text-xs font-semibold border">Anterior</button><button onClick={onSubmit} disabled={!canSubmit || loadingSubmit} className="px-8 py-2.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50" style={{ backgroundColor: COLORS.ACCENT }}>{loadingSubmit ? "Enviando..." : "Confirmar Matrícula"}</button></div>
+      <div className="flex justify-between pt-4">
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={loadingSubmit}
+          className="px-5 py-2.5 rounded-lg text-xs font-semibold border disabled:opacity-50 cursor-pointer"
+        >
+          Anterior
+        </button>
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={!canSubmit || loadingSubmit}
+          className="px-8 py-2.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+          style={{ backgroundColor: COLORS.ACCENT }}
+        >
+          {loadingSubmit && (
+            <span className="size-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+          )}
+          <span>{loadingSubmit ? "Enviando..." : "Confirmar Matrícula"}</span>
+        </button>
+      </div>
+
+      {loadingSubmit && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4 animate-in fade-in duration-200"
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border p-7 text-center shadow-2xl space-y-5 animate-in zoom-in-95 duration-200"
+            style={{ borderColor: COLORS.BORDER_SUBTLE }}
+          >
+            <div className="relative mx-auto size-20 flex items-center justify-center">
+              <div
+                className="absolute inset-0 rounded-full opacity-20 animate-ping"
+                style={{ backgroundColor: COLORS.ACCENT }}
+              />
+              <div
+                className="absolute inset-0 rounded-full border-4 border-slate-100 animate-spin"
+                style={{ borderTopColor: COLORS.ACCENT, borderRightColor: COLORS.ACCENT }}
+              />
+              <div
+                className="size-12 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: `color-mix(in srgb, ${COLORS.ACCENT} 12%, transparent)` }}
+              >
+                <HugeiconsIcon
+                  icon={esTaller ? BookOpen01Icon : GraduationCapIcon}
+                  size={24}
+                  style={{ color: COLORS.ACCENT }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold" style={{ color: COLORS.CHARCOAL }}>
+                Registrando tu matrícula...
+              </h3>
+              <p className="text-xs leading-relaxed" style={{ color: COLORS.TEXT_MUTED }}>
+                Estamos enviando tus datos y comprobante de pago. Por favor, espera un momento y no cierres esta pantalla.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-center gap-1.5 pt-1">
+              <span
+                className="size-2 rounded-full animate-bounce"
+                style={{ backgroundColor: COLORS.ACCENT, animationDelay: "0ms" }}
+              />
+              <span
+                className="size-2 rounded-full animate-bounce"
+                style={{ backgroundColor: COLORS.ACCENT, animationDelay: "150ms" }}
+              />
+              <span
+                className="size-2 rounded-full animate-bounce"
+                style={{ backgroundColor: COLORS.ACCENT, animationDelay: "300ms" }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
