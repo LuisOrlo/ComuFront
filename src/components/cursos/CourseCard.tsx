@@ -6,6 +6,19 @@ import { CiudadBadge } from "./CiudadBadge"
 import { ModalidadBadge } from "@/pages/estudiantes/components/Badges"
 import type { Curso } from "@/services/cursos.service"
 
+const MESES_ABR = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+function formatFechaAmigable(fechaStr?: string | null): string {
+  if (!fechaStr) return ""
+  const clean = fechaStr.split("T")[0]
+  const parts = clean.split("-").map(Number)
+  if (parts.length < 3 || isNaN(parts[0]) || isNaN(parts[1]) || isNaN(parts[2])) return clean
+  const [y, m, d] = parts
+  const mesNombre = MESES_ABR[m - 1] || ""
+  const anioActual = new Date().getFullYear()
+  return y === anioActual ? `${d} ${mesNombre}` : `${d} ${mesNombre} ${y}`
+}
+
 export function CourseCard({
   curso,
   onView,
@@ -27,7 +40,9 @@ export function CourseCard({
 
   return (
     <article
-      className="group rounded-2xl border border-slate-200/80 bg-white overflow-hidden select-none transition-all duration-200 hover:shadow-lg hover:border-slate-300 flex flex-col justify-between"
+      className={`group rounded-2xl border border-slate-200/80 bg-white overflow-hidden select-none transition-all duration-200 hover:shadow-lg hover:border-slate-300 flex flex-col justify-between ${
+        curso.estado === "completado" ? "opacity-80 hover:opacity-100" : ""
+      }`}
     >
       <div>
         {/* Banner con gradiente e indicativo de estado */}
@@ -100,7 +115,8 @@ export function CourseCard({
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
               <HugeiconsIcon icon={Calendar03Icon} size={13} className="text-slate-400 shrink-0" />
               <span>
-                {curso.fechaInicio}{curso.fechaFin ? ` — ${curso.fechaFin}` : ""}
+                {formatFechaAmigable(curso.fechaInicio)}
+                {curso.fechaFin ? ` — ${formatFechaAmigable(curso.fechaFin)}` : ""}
               </span>
             </div>
           )}

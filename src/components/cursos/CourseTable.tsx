@@ -10,20 +10,57 @@ export type { Curso }
 
 const MESES_ABR = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
-/**
- * Formato corto y amigable para la fecha de inicio del curso.
- * Si es del año actual: "Inicia 14 oct"
- * Si es de otro año: "Inicia 14 ene 2027"
- */
-function formatFechaInicio(fechaStr?: string | null): string {
-  if (!fechaStr) return ""
+function parseLocalDate(fechaStr?: string | null): Date | null {
+  if (!fechaStr) return null
   const clean = fechaStr.split("T")[0]
   const parts = clean.split("-").map(Number)
-  if (parts.length < 3 || isNaN(parts[0]) || isNaN(parts[1]) || isNaN(parts[2])) return clean
-  const [y, m, d] = parts
-  const mesNombre = MESES_ABR[m - 1] || ""
+  if (parts.length < 3 || isNaN(parts[0]) || isNaN(parts[1]) || isNaN(parts[2])) return null
+  return new Date(parts[0], parts[1] - 1, parts[2])
+}
+
+function formatFechaCorta(fechaStr?: string | null): string {
+  const date = parseLocalDate(fechaStr)
+  if (!date) return fechaStr ? fechaStr.split("T")[0] : ""
+  const mesNombre = MESES_ABR[date.getMonth()] || ""
   const anioActual = new Date().getFullYear()
-  return y === anioActual ? `Inicia ${d} ${mesNombre}` : `Inicia ${d} ${mesNombre} ${y}`
+  return date.getFullYear() === anioActual
+    ? `${date.getDate()} ${mesNombre}`
+    : `${date.getDate()} ${mesNombre} ${date.getFullYear()}`
+}
+
+function getFechaContextual(curso: Curso): { texto: string; proximidad?: string } {
+  if (!curso.fechaInicio) return { texto: "" }
+  const inicioCorta = formatFechaCorta(curso.fechaInicio)
+  const finCorta = curso.fechaFin ? formatFechaCorta(curso.fechaFin) : ""
+
+  if (curso.estado === "en_progreso") {
+    return {
+      texto: finCorta ? `Inició ${inicioCorta} · Fin ${finCorta}` : `Inició ${inicioCorta}`,
+    }
+  }
+
+  if (curso.estado === "completado") {
+    return {
+      texto: finCorta ? `${inicioCorta} — ${finCorta}` : `Finalizó ${inicioCorta}`,
+    }
+  }
+
+  // Por iniciar: calcular proximidad si faltan <= 7 días
+  const inicioDate = parseLocalDate(curso.fechaInicio)
+  let proximidad: string | undefined
+  if (inicioDate) {
+    const hoy = new Date()
+    hoy.setHours(0, 0, 0, 0)
+    const diffDias = Math.round((inicioDate.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24))
+    if (diffDias === 0) proximidad = "Hoy"
+    else if (diffDias === 1) proximidad = "Mañana"
+    else if (diffDias > 1 && diffDias <= 7) proximidad = `En ${diffDias} días`
+  }
+
+  return {
+    texto: `Inicia ${inicioCorta}`,
+    proximidad,
+  }
 }
 
 export function CourseTable({
@@ -72,17 +109,27 @@ export function CourseTable({
                 100,
                 Math.round(((c.moduloActual || 0) / (c.totalModulos || 1)) * 100)
               )
+              const fechaInfo = getFechaContextual(c)
+              const esEnCurso = c.estado === "en_progreso"
+              const esFinalizado = c.estado === "completado"
 
               return (
                 <tr
                   key={c.id}
-                  className="group hover:bg-slate-50/80 transition-colors"
+                  onClick={() => onView?.(c.id)}
+                  className={`group transition-colors cursor-pointer ${
+                    esEnCurso
+                      ? "bg-amber-50/20 hover:bg-amber-50/50"
+                      : esFinalizado
+                        ? "opacity-75 hover:opacity-100 hover:bg-slate-50/80"
+                        : "hover:bg-slate-50/80"
+                  }`}
                 >
                   {/* Nombre del curso */}
-                  <td className="py-4 px-4 min-w-[150px] max-w-[190px]">
+                  <td className="py-4 px-4 min-w-[220px] max-w-[300px]">
                     <div className="flex items-start gap-2.5">
                       <div
-                        className="w-1.5 h-8 rounded-full shrink-0 mt-0.5"
+                        className="w-1.5 h-9 rounded-full shrink-0 mt-0.5"
                         style={{
                           backgroundColor: c.colorCatalogo || "#fd761a",
                         }}
@@ -91,22 +138,30 @@ export function CourseTable({
                         <Link
                           to={`/cursos/${c.id}`}
                           onClick={(e) => {
+                            e.stopPropagation()
                             if (onView && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
                               e.preventDefault()
                               onView(c.id)
                             }
                           }}
-                          className="text-[13px] font-bold text-slate-900 hover:text-[#fd761a] transition-colors block leading-snug whitespace-normal break-words cursor-pointer"
+                          className="text-[13px] font-bold text-slate-900 group-hover:text-[#fd761a] transition-colors block leading-snug whitespace-normal break-words cursor-pointer"
                         >
                           {c.nombre}
                         </Link>
-                        {c.fechaInicio && (
-                          <span
-                            className="text-[11px] font-medium text-slate-400 block mt-0.5"
-                            title={c.fechaFin ? `Período: ${c.fechaInicio} al ${c.fechaFin}` : `Inicia: ${c.fechaInicio}`}
-                          >
-                            {formatFechaInicio(c.fechaInicio)}
-                          </span>
+                        {fechaInfo.texto && (
+                          <div className="flex items-center flex-wrap gap-1.5 mt-1">
+                            <span
+                              className="text-[11px] font-medium text-slate-500"
+                              title={c.fechaFin ? `Período: ${c.fechaInicio} al ${c.fechaFin}` : `Inicio: ${c.fechaInicio}`}
+                            >
+                              {fechaInfo.texto}
+                            </span>
+                            {fechaInfo.proximidad && (
+                              <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200/80">
+                                {fechaInfo.proximidad}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -144,14 +199,17 @@ export function CourseTable({
                           Mód. {c.moduloActual} de {c.totalModulos}
                         </span>
                         <span
-                          className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                          className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
                             c.estado === "en_progreso"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200/70"
+                              ? "bg-amber-50 text-amber-700 border border-amber-200/80"
                               : c.estado === "completado"
                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                                : "bg-sky-50 text-sky-700 border border-sky-200/80"
                           }`}
                         >
+                          {c.estado === "en_progreso" && (
+                            <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+                          )}
                           {c.estado === "en_progreso"
                             ? "En curso"
                             : c.estado === "completado"

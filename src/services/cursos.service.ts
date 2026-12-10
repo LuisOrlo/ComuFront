@@ -152,6 +152,13 @@ export interface Curso {
   }
 }
 
+export interface CursosConteosEstado {
+  todos: number
+  en_progreso: number
+  pendiente: number
+  completado: number
+}
+
 export interface CursosResponse {
   data: Curso[]
   meta: {
@@ -159,6 +166,7 @@ export interface CursosResponse {
     per_page: number
     current_page: number
     last_page: number
+    conteos_estado?: CursosConteosEstado
   }
 }
 
@@ -462,7 +470,16 @@ export const cursosService = {
       params.fecha_hasta = filters.fecha_hasta
     }
 
-    const response = await api.get<{ data: CursoAbierto[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>(
+    const response = await api.get<{
+      data: CursoAbierto[]
+      meta: {
+        current_page: number
+        last_page: number
+        per_page: number
+        total: number
+        conteos_estado?: CursosConteosEstado
+      }
+    }>(
       "/academic/cursos-abiertos",
       { params }
     )

@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { FilterIcon, SearchIcon, Cancel01Icon } from "@hugeicons/core-free-icons"
+import { SearchIcon, Cancel01Icon } from "@hugeicons/core-free-icons"
 import { MapPin, Calendar, ChevronLeft, ChevronRight, X } from "lucide-react"
 import { ciudadesService, type Ciudad } from "@/services/ciudades.service"
+import type { CursoFilters } from "@/services/cursos.service"
 
 export interface FilterBarProps {
-  onFilterChange?: (filters: {
-    ciudad?: string
-    ciudad_id?: number
-    modalidad?: string
-    estado?: string
-    search?: string
-    fecha_desde?: string
-    fecha_hasta?: string
-  }) => void
+  value?: CursoFilters
+  onFilterChange?: (filters: CursoFilters) => void
 }
 
 const MESES = [
@@ -31,11 +25,12 @@ const MESES = [
   { value: "12", label: "Dic", full: "Diciembre" },
 ]
 
-/**
- * Calcula las fechas límite de inicio y fin a partir del mes y año.
- * Evita toISOString() para no introducir desfases por zona horaria (UTC-5).
- * El último día del mes se calcula con new Date(anio, mes, 0).getDate().
- */
+const ESTADO_LABELS: Record<string, string> = {
+  en_progreso: "En curso",
+  pendiente: "Por iniciar",
+  completado: "Finalizado",
+}
+
 function calcularRangoFechas(mesStr: string, anioStr: string): { fecha_desde?: string; fecha_hasta?: string } {
   if (!mesStr && !anioStr) {
     return { fecha_desde: undefined, fecha_hasta: undefined }
@@ -54,24 +49,28 @@ function calcularRangoFechas(mesStr: string, anioStr: string): { fecha_desde?: s
     }
   }
 
-  // Mes en "Todos" + año seleccionado -> año completo
   return {
     fecha_desde: `${anio}-01-01`,
     fecha_hasta: `${anio}-12-31`,
   }
 }
 
-export function FilterBar({ onFilterChange }: FilterBarProps) {
+function parseMesAnioFromFilters(fechaDesde?: string, fechaHasta?: string): { mes: string; anio: string } {
+  if (!fechaDesde) return { mes: "", anio: "" }
+  const parts = fechaDesde.split("-")
+  if (parts.length < 2) return { mes: "", anio: "" }
+  const anio = parts[0]
+  const mesDesde = parseInt(parts[1], 10)
+  if (fechaHasta && fechaDesde.endsWith("-01-01") && fechaHasta.endsWith("-12-31")) {
+    return { mes: "", anio }
+  }
+  return { mes: isNaN(mesDesde) ? "" : String(mesDesde), anio }
+}
+
+export function FilterBar({ value = {}, onFilterChange }: FilterBarProps) {
   const [ciudades, setCiudades] = useState<Ciudad[]>([])
-  const [search, setSearch] = useState("")
-  const [filtros, setFiltros] = useState({
-    ciudad_id: "",
-    modalidad: "",
-    estado: "",
-    mes: "",
-    anio: "",
-  })
   const [cargando, setCargando] = useState(true)
+  const [searchInput, setSearchInput] = useState(value.search ?? "")
 
   // Estado para el popover de mes y año
   const [isCalendarOpen, setIsCalendarOpen] = useState(false)
@@ -79,28 +78,41 @@ export function FilterBar({ onFilterChange }: FilterBarProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const { mes, anio } = useMemo(
+    () => parseMesAnioFromFilters(value.fecha_desde, value.fecha_hasta),
+    [value.fecha_desde, value.fecha_hasta]
+  )
+
+  // Sincronizar input local si value.search cambia externamente (ej. limpiar filtros o botón atrás)
+  useEffect(() => {
+    setSearchInput(value.search ?? "")
+  }, [value.search])
+
   // Cargar ciudades al montar el componente
   useEffect(() => {
-    const cargarCiudades = async () => {
-      try {
-        const data = await ciudadesService.getCiudadesTodas()
-        setCiudades(data)
-      } catch (error) {
+    let active = true
+    ciudadesService
+      .getCiudadesTodas()
+      .then((data) => {
+        if (active) setCiudades(data)
+      })
+      .catch((error) => {
         console.error("Error cargando ciudades:", error)
-      } finally {
-        setCargando(false)
-      }
+      })
+      .finally(() => {
+        if (active) setCargando(false)
+      })
+    return () => {
+      active = false
     }
-
-    cargarCiudades()
   }, [])
 
   // Sincronizar el año del popover cuando se abre
   useEffect(() => {
     if (isCalendarOpen) {
-      setPopoverYear(filtros.anio ? parseInt(filtros.anio, 10) : new Date().getFullYear())
+      setPopoverYear(anio ? parseInt(anio, 10) : new Date().getFullYear())
     }
-  }, [isCalendarOpen, filtros.anio])
+  }, [isCalendarOpen, anio])
 
   // Cerrar el popover al hacer clic fuera o presionar Escape
   useEffect(() => {
@@ -126,111 +138,78 @@ export function FilterBar({ onFilterChange }: FilterBarProps) {
     }
   }, [isCalendarOpen])
 
-  // Notificar cambios de filtros combinados
-  const aplicarFiltros = (nuevosFiltros: typeof filtros, searchVal: string = search) => {
-    setFiltros(nuevosFiltros)
-    const { fecha_desde, fecha_hasta } = calcularRangoFechas(nuevosFiltros.mes, nuevosFiltros.anio)
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current)
+    },
+    []
+  )
 
-    if (onFilterChange) {
-      onFilterChange({
-        ciudad_id: nuevosFiltros.ciudad_id ? Number(nuevosFiltros.ciudad_id) : undefined,
-        modalidad: nuevosFiltros.modalidad || undefined,
-        estado: nuevosFiltros.estado || undefined,
-        fecha_desde,
-        fecha_hasta,
-        search: searchVal || undefined,
-      })
-    }
+  const emitChange = (partial: Partial<CursoFilters>) => {
+    if (!onFilterChange) return
+    const merged: CursoFilters = { ...value, ...partial }
+    const cleaned: CursoFilters = {}
+    if (merged.ciudad_id) cleaned.ciudad_id = Number(merged.ciudad_id)
+    if (merged.modalidad) cleaned.modalidad = merged.modalidad
+    if (merged.estado) cleaned.estado = merged.estado
+    if (merged.fecha_desde) cleaned.fecha_desde = merged.fecha_desde
+    if (merged.fecha_hasta) cleaned.fecha_hasta = merged.fecha_hasta
+    if (merged.search?.trim()) cleaned.search = merged.search.trim()
+    onFilterChange(cleaned)
   }
 
-  // Manejar cambios en los filtros generales
-  const handleFilterChange = (key: keyof typeof filtros, value: string) => {
-    const nuevosFiltros = { ...filtros, [key]: value }
-    aplicarFiltros(nuevosFiltros)
-  }
-
-  // Selección de mes y año desde el popover
-  const handleSelectMes = (mesValor: string) => {
-    const nuevosFiltros = {
-      ...filtros,
-      mes: mesValor,
-      anio: String(popoverYear),
-    }
-    aplicarFiltros(nuevosFiltros)
-    setIsCalendarOpen(false)
-  }
-
-  // Selección de año completo
-  const handleSelectTodoElAnio = (anioValor: number) => {
-    const nuevosFiltros = {
-      ...filtros,
-      mes: "",
-      anio: String(anioValor),
-    }
-    aplicarFiltros(nuevosFiltros)
-    setIsCalendarOpen(false)
-  }
-
-  // Limpiar solo el filtro de fechas
-  const limpiarFechas = () => {
-    const nuevosFiltros = {
-      ...filtros,
-      mes: "",
-      anio: "",
-    }
-    aplicarFiltros(nuevosFiltros)
-    setIsCalendarOpen(false)
-  }
-
-  // Manejar cambios en búsqueda con debounce
-  const handleSearchChange = (value: string) => {
-    setSearch(value)
+  const handleSearchChange = (text: string) => {
+    setSearchInput(text)
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(() => {
-      aplicarFiltros(filtros, value)
+      emitChange({ search: text || undefined })
     }, 300)
   }
 
-  useEffect(() => () => {
-    if (searchTimer.current) clearTimeout(searchTimer.current)
-  }, [])
-
-  // Limpiar todos los filtros
-  const limpiarTodosLosFiltros = () => {
-    const filtroVacio = {
-      ciudad_id: "",
-      modalidad: "",
-      estado: "",
-      mes: "",
-      anio: "",
-    }
-    setFiltros(filtroVacio)
-    setSearch("")
+  const handleSelectMes = (mesValor: string) => {
+    const rango = calcularRangoFechas(mesValor, String(popoverYear))
+    emitChange(rango)
     setIsCalendarOpen(false)
-
-    if (onFilterChange) {
-      onFilterChange({})
-    }
   }
 
-  const tieneFechaActiva = Boolean(filtros.mes || filtros.anio)
-  const tieneFiltrosActivos = Boolean(
-    filtros.ciudad_id || filtros.modalidad || filtros.estado || tieneFechaActiva || search
-  )
+  const handleSelectTodoElAnio = (anioValor: number) => {
+    const rango = calcularRangoFechas("", String(anioValor))
+    emitChange(rango)
+    setIsCalendarOpen(false)
+  }
 
-  // Etiqueta para el botón del popover
+  const limpiarFechas = () => {
+    emitChange({ fecha_desde: undefined, fecha_hasta: undefined })
+    setIsCalendarOpen(false)
+  }
+
+  const limpiarTodosLosFiltros = () => {
+    if (searchTimer.current) clearTimeout(searchTimer.current)
+    setSearchInput("")
+    setIsCalendarOpen(false)
+    onFilterChange?.({})
+  }
+
+  const selectedCityId = value.ciudad_id ? String(value.ciudad_id) : ""
+  const selectedCityObj = ciudades.find((c) => String(c.id) === selectedCityId)
+
+  // Mostrar hasta 7 ciudades como pills rápidos (asegurando que la seleccionada siempre sea visible)
+  const quickCities = useMemo(() => {
+    const base = ciudades.slice(0, 7)
+    if (selectedCityObj && !base.some((c) => c.id === selectedCityObj.id)) {
+      return [selectedCityObj, ...base.slice(0, 6)]
+    }
+    return base
+  }, [ciudades, selectedCityObj])
+
+  const tieneFechaActiva = Boolean(value.fecha_desde || value.fecha_hasta)
   const etiquetaFecha = (() => {
-    if (filtros.mes && filtros.anio) {
-      const m = MESES.find((item) => item.value === filtros.mes)
-      return `${m?.full || "Mes"} ${filtros.anio}`
+    if (mes && anio) {
+      const m = MESES.find((item) => item.value === mes)
+      return `${m?.full || "Mes"} ${anio}`
     }
-    if (filtros.anio && !filtros.mes) {
-      return `Año ${filtros.anio}`
-    }
-    if (filtros.mes && !filtros.anio) {
-      const m = MESES.find((item) => item.value === filtros.mes)
-      return `${m?.full || "Mes"} (Actual)`
-    }
+    if (anio && !mes) return `Año ${anio}`
+    if (value.fecha_desde) return value.fecha_desde
     return "Mes y Año"
   })()
 
@@ -238,236 +217,322 @@ export function FilterBar({ onFilterChange }: FilterBarProps) {
   const mesActualNum = String(fechaActual.getMonth() + 1)
   const anioActualNum = fechaActual.getFullYear()
 
+  // Chips de filtros activos
+  const activeChips: Array<{ key: string; label: string; onRemove: () => void }> = []
+  if (value.estado) {
+    activeChips.push({
+      key: "estado",
+      label: `Estado: ${ESTADO_LABELS[value.estado] || value.estado}`,
+      onRemove: () => emitChange({ estado: undefined }),
+    })
+  }
+  if (selectedCityId) {
+    activeChips.push({
+      key: "ciudad",
+      label: `Ciudad: ${selectedCityObj?.nombre || `#${selectedCityId}`}`,
+      onRemove: () => emitChange({ ciudad_id: undefined }),
+    })
+  }
+  if (value.modalidad) {
+    activeChips.push({
+      key: "modalidad",
+      label: `Modalidad: ${value.modalidad === "presencial" ? "Presencial" : "Virtual"}`,
+      onRemove: () => emitChange({ modalidad: undefined }),
+    })
+  }
+  if (tieneFechaActiva) {
+    activeChips.push({
+      key: "fecha",
+      label: `Fecha: ${etiquetaFecha}`,
+      onRemove: limpiarFechas,
+    })
+  }
+  if (value.search) {
+    activeChips.push({
+      key: "search",
+      label: `Búsqueda: "${value.search}"`,
+      onRemove: () => {
+        setSearchInput("")
+        emitChange({ search: undefined })
+      },
+    })
+  }
+
   return (
-    <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-wrap items-center gap-3">
-      {/* Etiqueta Filtros */}
-      <div className="hidden sm:flex items-center gap-2 pr-3 border-r border-slate-200">
-        <div className="w-8 h-8 rounded-xl bg-orange-50 text-[#fd761a] flex items-center justify-center">
-          <HugeiconsIcon icon={FilterIcon} size={16} />
-        </div>
-        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-          Filtros
-        </span>
-      </div>
-
-      {/* Input Búsqueda */}
-      <div className="relative flex-1 min-w-[200px] sm:min-w-[220px]">
-        <HugeiconsIcon
-          icon={SearchIcon}
-          size={16}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-        />
-        <input
-          type="text"
-          placeholder="Buscar cursos..."
-          aria-label="Buscar cursos"
-          value={search}
-          onChange={(e) => handleSearchChange(e.target.value)}
-          className="w-full pl-10 pr-8 py-2 bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 outline-none focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all"
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => handleSearchChange("")}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer"
-          >
-            <HugeiconsIcon icon={Cancel01Icon} size={14} />
-          </button>
-        )}
-      </div>
-
-      {/* Select Ciudad (utiliza MapPin de lucide-react y ciudad_id numérico) */}
-      <div className="relative min-w-[150px]">
-        <MapPin
-          size={15}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-        />
-        <select
-          value={filtros.ciudad_id}
-          aria-label="Filtrar cursos por ciudad"
-          onChange={(e) => handleFilterChange("ciudad_id", e.target.value)}
-          disabled={cargando}
-          className="w-full appearance-none bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl pl-8.5 pr-8 py-2 text-sm font-semibold text-slate-700 outline-none cursor-pointer focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all disabled:opacity-50"
-        >
-          <option value="">{cargando ? "Cargando..." : "Todas las ciudades"}</option>
-          {ciudades.map((ciudad) => (
-            <option key={ciudad.id} value={String(ciudad.id)}>
-              {ciudad.nombre}
-            </option>
-          ))}
-        </select>
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
-          ▼
-        </span>
-      </div>
-
-      {/* Select Modalidad */}
-      <div className="relative min-w-[125px]">
-        <select
-          value={filtros.modalidad}
-          aria-label="Filtrar cursos por modalidad"
-          onChange={(e) => handleFilterChange("modalidad", e.target.value)}
-          className="w-full appearance-none bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl px-3.5 py-2 pr-8 text-sm font-semibold text-slate-700 outline-none cursor-pointer focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all"
-        >
-          <option value="">Modalidad</option>
-          <option value="presencial">Presencial</option>
-          <option value="virtual">Virtual</option>
-        </select>
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
-          ▼
-        </span>
-      </div>
-
-      {/* Select Estado */}
-      <div className="relative min-w-[125px]">
-        <select
-          value={filtros.estado}
-          aria-label="Filtrar cursos por estado"
-          onChange={(e) => handleFilterChange("estado", e.target.value)}
-          className="w-full appearance-none bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl px-3.5 py-2 pr-8 text-sm font-semibold text-slate-700 outline-none cursor-pointer focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all"
-        >
-          <option value="">Estado</option>
-          <option value="en_progreso">En curso</option>
-          <option value="pendiente">Por iniciar</option>
-          <option value="completado">Finalizado</option>
-        </select>
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-xs">
-          ▼
-        </span>
-      </div>
-
-      {/* Popover Calendario de Mes y Año */}
-      <div className="relative" ref={popoverRef}>
-        <button
-          type="button"
-          onClick={() => setIsCalendarOpen((prev) => !prev)}
-          aria-expanded={isCalendarOpen}
-          aria-label="Filtrar por mes y año"
-          className={`h-[38px] px-3.5 rounded-xl border text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer select-none ${
-            tieneFechaActiva
-              ? "bg-orange-50/70 border-[#fd761a] text-[#fd761a] shadow-xs"
-              : "bg-slate-50 hover:bg-slate-100/70 focus:bg-white border-slate-200 text-slate-700"
-          }`}
-        >
-          <Calendar size={15} className={tieneFechaActiva ? "text-[#fd761a]" : "text-slate-400"} />
-          <span>{etiquetaFecha}</span>
-          {tieneFechaActiva ? (
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation()
-                limpiarFechas()
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.stopPropagation()
-                  limpiarFechas()
-                }
-              }}
-              title="Quitar filtro de fecha"
-              className="p-0.5 rounded-full hover:bg-orange-200/50 text-[#fd761a] transition-colors ml-0.5 cursor-pointer"
+    <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-3">
+      {/* Fila 1: Búsqueda, Modalidad rápida, Ciudad (select) y Mes/Año */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {/* Input Búsqueda */}
+        <div className="relative flex-1 min-w-[210px]">
+          <HugeiconsIcon
+            icon={SearchIcon}
+            size={16}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+          />
+          <input
+            type="text"
+            placeholder="Buscar curso, docente o código..."
+            aria-label="Buscar cursos"
+            value={searchInput}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="w-full pl-10 pr-8 py-2 bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 outline-none focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => handleSearchChange("")}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              <X size={13} />
-            </span>
-          ) : (
-            <span className="text-slate-400 text-xs ml-0.5">▼</span>
+              <HugeiconsIcon icon={Cancel01Icon} size={14} />
+            </button>
           )}
-        </button>
+        </div>
 
-        {isCalendarOpen && (
-          <div className="absolute z-50 mt-2 left-0 sm:left-auto sm:right-0 w-[280px] bg-white border border-slate-200/90 rounded-2xl shadow-xl p-3.5 space-y-3">
-            {/* Cabecera del popover: Navegación de Año (cualquier año) */}
-            <div className="flex items-center justify-between px-1">
+        {/* Toggle rápido de Modalidad */}
+        <div
+          role="group"
+          aria-label="Filtrar por modalidad"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80"
+        >
+          {[
+            { value: "", label: "Todas" },
+            { value: "presencial", label: "Presencial" },
+            { value: "virtual", label: "Virtual" },
+          ].map((opt) => {
+            const active = (value.modalidad || "") === opt.value
+            return (
               <button
+                key={opt.value || "all"}
                 type="button"
-                onClick={() => setPopoverYear((y) => y - 1)}
-                className="size-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
-                title="Año anterior"
+                onClick={() => emitChange({ modalidad: opt.value || undefined })}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  active
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
               >
-                <ChevronLeft size={16} />
+                {opt.label}
               </button>
-              <div className="flex items-center gap-1.5 font-bold text-slate-800 text-sm">
-                <span>Año</span>
-                <input
-                  type="number"
-                  value={popoverYear}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10)
-                    if (!isNaN(val)) setPopoverYear(val)
-                  }}
-                  className="w-16 text-center font-bold text-slate-900 bg-slate-100 hover:bg-slate-200/60 focus:bg-white border border-transparent focus:border-[#fd761a] rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#fd761a]/20 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setPopoverYear((y) => y + 1)}
-                className="size-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
-                title="Año siguiente"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            )
+          })}
+        </div>
 
-            {/* Grilla de 12 Meses */}
-            <div className="grid grid-cols-4 gap-1.5 pt-1">
-              {MESES.map((m) => {
-                const isSelected = filtros.mes === m.value && Number(filtros.anio) === popoverYear
-                const isCurrentMonth = m.value === mesActualNum && popoverYear === anioActualNum
-
-                return (
-                  <button
-                    key={m.value}
-                    type="button"
-                    onClick={() => handleSelectMes(m.value)}
-                    className={`py-2 px-1 text-xs font-semibold rounded-xl text-center transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-[#fd761a] text-white font-bold shadow-xs hover:bg-[#e06310]"
-                        : isCurrentMonth
-                          ? "bg-orange-50 text-[#fd761a] font-bold border border-orange-200/70 hover:bg-orange-100/70"
-                          : "bg-slate-50 hover:bg-slate-100/80 text-slate-700"
-                    }`}
-                    title={m.full}
-                  >
-                    {m.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Acciones del pie */}
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-              <button
-                type="button"
-                onClick={() => handleSelectTodoElAnio(popoverYear)}
-                className="font-bold text-[#fd761a] hover:underline cursor-pointer"
-              >
-                Todo el año {popoverYear}
-              </button>
-              {tieneFechaActiva && (
-                <button
-                  type="button"
-                  onClick={limpiarFechas}
-                  className="font-semibold text-rose-500 hover:text-rose-700 hover:underline cursor-pointer"
-                >
-                  Limpiar fecha
-                </button>
-              )}
-            </div>
+        {/* Select completo de Ciudad (útil cuando hay muchas ciudades) */}
+        {ciudades.length > 7 && (
+          <div className="relative min-w-[165px]">
+            <MapPin
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+            />
+            <select
+              value={selectedCityId}
+              aria-label="Filtrar cursos por ciudad"
+              onChange={(e) => emitChange({ ciudad_id: e.target.value ? Number(e.target.value) : undefined })}
+              disabled={cargando}
+              className="w-full appearance-none bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl pl-8.5 pr-8 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all disabled:opacity-50"
+            >
+              <option value="">{cargando ? "Cargando..." : "Todas las ciudades"}</option>
+              {ciudades.map((ciudad) => (
+                <option key={ciudad.id} value={String(ciudad.id)}>
+                  {ciudad.nombre}
+                </option>
+              ))}
+            </select>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[10px]">
+              ▼
+            </span>
           </div>
         )}
+
+        {/* Popover Calendario de Mes y Año */}
+        <div className="relative" ref={popoverRef}>
+          <button
+            type="button"
+            onClick={() => setIsCalendarOpen((prev) => !prev)}
+            aria-expanded={isCalendarOpen}
+            aria-label="Filtrar por mes y año"
+            className={`h-[38px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer select-none ${
+              tieneFechaActiva
+                ? "bg-orange-50/70 border-[#fd761a] text-[#fd761a] shadow-2xs"
+                : "bg-slate-50 hover:bg-slate-100/70 focus:bg-white border-slate-200 text-slate-700"
+            }`}
+          >
+            <Calendar size={14} className={tieneFechaActiva ? "text-[#fd761a]" : "text-slate-400"} />
+            <span>{etiquetaFecha}</span>
+            {tieneFechaActiva ? (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  limpiarFechas()
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.stopPropagation()
+                    limpiarFechas()
+                  }
+                }}
+                title="Quitar filtro de fecha"
+                className="p-0.5 rounded-full hover:bg-orange-200/50 text-[#fd761a] transition-colors ml-0.5 cursor-pointer"
+              >
+                <X size={13} />
+              </span>
+            ) : (
+              <span className="text-slate-400 text-[10px] ml-0.5">▼</span>
+            )}
+          </button>
+
+          {isCalendarOpen && (
+            <div className="absolute z-50 mt-2 left-0 sm:left-auto sm:right-0 w-[280px] bg-white border border-slate-200/90 rounded-2xl shadow-xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <button
+                  type="button"
+                  onClick={() => setPopoverYear((y) => y - 1)}
+                  className="size-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
+                  title="Año anterior"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <div className="flex items-center gap-1.5 font-bold text-slate-800 text-sm">
+                  <span>Año</span>
+                  <input
+                    type="number"
+                    value={popoverYear}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10)
+                      if (!isNaN(val)) setPopoverYear(val)
+                    }}
+                    className="w-16 text-center font-bold text-slate-900 bg-slate-100 hover:bg-slate-200/60 focus:bg-white border border-transparent focus:border-[#fd761a] rounded-lg py-0.5 outline-none focus:ring-2 focus:ring-[#fd761a]/20 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPopoverYear((y) => y + 1)}
+                  className="size-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
+                  title="Año siguiente"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                {MESES.map((m) => {
+                  const isSelected = mes === m.value && Number(anio) === popoverYear
+                  const isCurrentMonth = m.value === mesActualNum && popoverYear === anioActualNum
+
+                  return (
+                    <button
+                      key={m.value}
+                      type="button"
+                      onClick={() => handleSelectMes(m.value)}
+                      className={`py-2 px-1 text-xs font-semibold rounded-xl text-center transition-all cursor-pointer ${
+                        isSelected
+                          ? "bg-[#fd761a] text-white font-bold shadow-xs hover:bg-[#e06310]"
+                          : isCurrentMonth
+                            ? "bg-orange-50 text-[#fd761a] font-bold border border-orange-200/70 hover:bg-orange-100/70"
+                            : "bg-slate-50 hover:bg-slate-100/80 text-slate-700"
+                      }`}
+                      title={m.full}
+                    >
+                      {m.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleSelectTodoElAnio(popoverYear)}
+                  className="font-bold text-[#fd761a] hover:underline cursor-pointer"
+                >
+                  Todo el año {popoverYear}
+                </button>
+                {tieneFechaActiva && (
+                  <button
+                    type="button"
+                    onClick={limpiarFechas}
+                    className="font-semibold text-rose-500 hover:text-rose-700 hover:underline cursor-pointer"
+                  >
+                    Limpiar fecha
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Botón Limpiar Todos */}
-      {tieneFiltrosActivos && (
-        <button
-          type="button"
-          onClick={limpiarTodosLosFiltros}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200/60 transition-all ml-auto cursor-pointer"
-        >
-          <HugeiconsIcon icon={Cancel01Icon} size={14} />
-          <span>Limpiar filtros</span>
-        </button>
+      {/* Fila 2: Pills rápidos de Ciudad (1 clic) */}
+      {!cargando && quickCities.length > 0 && (
+        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-100">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+            <MapPin size={12} />
+            Sede:
+          </span>
+          <button
+            type="button"
+            onClick={() => emitChange({ ciudad_id: undefined })}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+              !selectedCityId
+                ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
+                : "bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80"
+            }`}
+          >
+            Todas
+          </button>
+          {quickCities.map((ciudad) => {
+            const isSelected = selectedCityId === String(ciudad.id)
+            return (
+              <button
+                key={ciudad.id}
+                type="button"
+                onClick={() =>
+                  emitChange({ ciudad_id: isSelected ? undefined : Number(ciudad.id) })
+                }
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                  isSelected
+                    ? "bg-orange-50 text-[#fd761a] border-[#fd761a] shadow-2xs"
+                    : "bg-white hover:bg-slate-50 text-slate-600 border-slate-200/80"
+                }`}
+              >
+                {ciudad.nombre}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Fila 3: Chips de filtros activos con remoción individual */}
+      {activeChips.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100">
+          <span className="text-[11px] font-semibold text-slate-400">Activos:</span>
+          {activeChips.map((chip) => (
+            <span
+              key={chip.key}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-50 text-orange-800 border border-orange-200/80"
+            >
+              <span>{chip.label}</span>
+              <button
+                type="button"
+                onClick={chip.onRemove}
+                aria-label={`Quitar filtro ${chip.label}`}
+                className="p-0.5 rounded-full hover:bg-orange-200/60 text-orange-700 transition-colors cursor-pointer"
+              >
+                <X size={11} />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={limpiarTodosLosFiltros}
+            className="text-[11px] font-bold text-rose-600 hover:text-rose-700 hover:underline ml-auto cursor-pointer"
+          >
+            Limpiar todos
+          </button>
+        </div>
       )}
     </div>
   )
