@@ -11,6 +11,7 @@ interface PagoFormProps {
   fechaPago?: string
   showFechaPago?: boolean
   hideAmount?: boolean
+  hideMetodoPago?: boolean
   comprobanteFile: File | null
   comprobantePreview: string | null
   paymentErrors: Record<string, string>
@@ -74,6 +75,7 @@ export function PagoForm({
   fechaPago,
   showFechaPago = true,
   hideAmount = false,
+  hideMetodoPago = false,
   comprobanteFile,
   comprobantePreview,
   paymentErrors,
@@ -93,66 +95,144 @@ export function PagoForm({
   onBack,
 }: PagoFormProps) {
   const comprobanteInputRef = useRef<HTMLInputElement>(null)
+  const isPdfComprobante = Boolean(
+    comprobanteFile &&
+    (comprobanteFile.type === "application/pdf" || comprobanteFile.name.toLowerCase().endsWith(".pdf"))
+  )
 
   return (
     <div className="rounded-xl border p-4 sm:p-6 space-y-6" style={{ borderColor: COLORS.BORDER_SUBTLE }}>
-      <h2 className="text-sm font-semibold flex items-center gap-2"><HugeiconsIcon icon={CreditCardIcon} size={16} style={{ color: COLORS.ACCENT }} />Método de Pago</h2>
-      <p className="text-sm" style={{ color: COLORS.TEXT_MUTED }}>Selecciona tu método de pago y sube el comprobante con el pago pagado o acordado.</p>
+      <h2 className="text-sm font-semibold flex items-center gap-2">
+        <HugeiconsIcon icon={CreditCardIcon} size={16} style={{ color: COLORS.ACCENT }} />
+        {hideMetodoPago ? "Comprobante de Pago" : "Método de Pago"}
+      </h2>
+      <p className="text-sm" style={{ color: COLORS.TEXT_MUTED }}>
+        {hideMetodoPago
+          ? "Sube el comprobante con el pago realizado o acordado (imagen o PDF)."
+          : "Selecciona tu método de pago y sube el comprobante con el pago pagado o acordado."}
+      </p>
       <div className="space-y-6">
-        <div>
-          <label className="block text-xs font-medium mb-1.5">Método de pago</label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {metodosPago.map(m => (
-              <button key={m.key} onClick={() => onMetodoPagoChange(m.key)}
-                className="px-3 py-2.5 rounded-lg text-xs font-medium border transition-all hover-orange"
-                style={{ borderColor: metodoPago === m.key ? COLORS.ACCENT : COLORS.BORDER_SUBTLE, backgroundColor: metodoPago === m.key ? `color-mix(in srgb, ${COLORS.ACCENT} 8%, transparent)` : "white", color: metodoPago === m.key ? COLORS.ACCENT : "" }}>
-                {m.label}
-              </button>
-            ))}
+        {!hideMetodoPago && (
+          <div>
+            <label className="block text-xs font-medium mb-1.5">Método de pago</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {metodosPago.map(m => (
+                <button key={m.key} onClick={() => onMetodoPagoChange(m.key)}
+                  className="px-3 py-2.5 rounded-lg text-xs font-medium border transition-all hover-orange"
+                  style={{ borderColor: metodoPago === m.key ? COLORS.ACCENT : COLORS.BORDER_SUBTLE, backgroundColor: metodoPago === m.key ? `color-mix(in srgb, ${COLORS.ACCENT} 8%, transparent)` : "white", color: metodoPago === m.key ? COLORS.ACCENT : "" }}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {paymentTouched.metodoPago && paymentErrors.metodoPago && <p className="text-[11px] mt-1 text-red-500">{paymentErrors.metodoPago}</p>}
           </div>
-          {paymentTouched.metodoPago && paymentErrors.metodoPago && <p className="text-[11px] mt-1 text-red-500">{paymentErrors.metodoPago}</p>}
-        </div>
+        )}
 
-        <div className={`grid grid-cols-1 ${showFechaPago && !hideAmount ? "sm:grid-cols-2" : ""} gap-4`}>
-          {!hideAmount && <div>
-            <label className="block text-xs font-medium mb-1.5">Monto abonado / pagado ($)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={montoDeclarado ?? ""}
-              onChange={e => onMontoDeclaradoChange?.(e.target.value)}
-              placeholder={esTaller ? (tallerSel?.precio ? `Total: $${tallerSel.precio}` : "0.00") : (curso?.precio_base ? `Total: $${curso.precio_base}` : "0.00")}
-              className="w-full px-3 py-2 text-xs border rounded-lg focus:outline-none focus:ring-1 transition-all bg-white"
-              style={{ borderColor: COLORS.BORDER_SUBTLE }}
-            />
-            <p className="text-[10px] text-gray-500 mt-1">Declara el valor real abonado o depositado.</p>
-            {paymentTouched.monto && paymentErrors.monto && <p className="text-[11px] mt-1 text-red-500">{paymentErrors.monto}</p>}
-          </div>}
-          {showFechaPago && <div>
-            <label className="block text-xs font-medium mb-1.5">Fecha del pago</label>
-            <input
-              type="date"
-              value={fechaPago ?? ""}
-              onChange={e => onFechaPagoChange?.(e.target.value)}
-              className="w-full px-3 py-2 text-xs border rounded-lg focus:outline-none focus:ring-1 transition-all bg-white"
-              style={{ borderColor: COLORS.BORDER_SUBTLE }}
-            />
-          </div>}
-        </div>
+        {(!hideAmount || showFechaPago) && (
+          <div className={`grid grid-cols-1 ${showFechaPago && !hideAmount ? "sm:grid-cols-2" : ""} gap-4`}>
+            {!hideAmount && <div>
+              <label className="block text-xs font-medium mb-1.5">Monto abonado / pagado ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={montoDeclarado ?? ""}
+                onChange={e => onMontoDeclaradoChange?.(e.target.value)}
+                placeholder={esTaller ? (tallerSel?.precio ? `Total: $${tallerSel.precio}` : "0.00") : (curso?.precio_base ? `Total: $${curso.precio_base}` : "0.00")}
+                className="w-full px-3 py-2 text-xs border rounded-lg focus:outline-none focus:ring-1 transition-all bg-white"
+                style={{ borderColor: COLORS.BORDER_SUBTLE }}
+              />
+              <p className="text-[10px] text-gray-500 mt-1">Declara el valor real abonado o depositado.</p>
+              {paymentTouched.monto && paymentErrors.monto && <p className="text-[11px] mt-1 text-red-500">{paymentErrors.monto}</p>}
+            </div>}
+            {showFechaPago && <div>
+              <label className="block text-xs font-medium mb-1.5">Fecha del pago</label>
+              <input
+                type="date"
+                value={fechaPago ?? ""}
+                onChange={e => onFechaPagoChange?.(e.target.value)}
+                className="w-full px-3 py-2 text-xs border rounded-lg focus:outline-none focus:ring-1 transition-all bg-white"
+                style={{ borderColor: COLORS.BORDER_SUBTLE }}
+              />
+            </div>}
+          </div>
+        )}
 
         <div>
-          <label className="block text-xs font-medium mb-1.5">Comprobante</label>
+          <label className="block text-xs font-medium mb-1.5">Comprobante (Imagen o PDF)</label>
           <p className="text-[11px] text-gray-500 mb-2">
-  Asegúrese de que la imagen esté en formato JPG, JPEG o PNG y no supere los <strong>20 MB</strong> de tamaño.
-</p>
-          <input ref={comprobanteInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) onComprobanteChange(file) }} />
-          <div onClick={() => !comprobantePreview && comprobanteInputRef.current?.click()} className="relative rounded-lg border-2 border-dashed p-4 sm:p-8 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50" style={{ borderColor: paymentErrors.comprobante ? "#ef4444" : COLORS.BORDER_SUBTLE }}>
-            {comprobantePreview ? <img src={comprobantePreview} className="max-h-64 rounded" alt="Comprobante" /> : <div className="text-xs text-gray-400">{comprobanteFile ? comprobanteFile.name : "Subir comprobante"}</div>}
+            Asegúrese de que el archivo sea una imagen (JPG, JPEG, PNG, WEBP) o un documento PDF y no supere los <strong>20 MB</strong> de tamaño.
+          </p>
+          <input
+            ref={comprobanteInputRef}
+            type="file"
+            accept="image/*,application/pdf,.pdf"
+            className="hidden"
+            onChange={e => {
+              const file = e.target.files?.[0]
+              if (file) onComprobanteChange(file)
+            }}
+          />
+          <div
+            onClick={() => !(comprobantePreview || comprobanteFile) && comprobanteInputRef.current?.click()}
+            className="relative rounded-lg border-2 border-dashed p-4 sm:p-8 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50"
+            style={{ borderColor: paymentErrors.comprobante ? "#ef4444" : COLORS.BORDER_SUBTLE }}
+          >
+            {comprobanteFile && isPdfComprobante ? (
+              <div className="flex flex-col items-center justify-center py-2 px-4 text-center">
+                <div className="w-14 h-14 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mb-2 shadow-xs">
+                  <span className="font-extrabold text-sm tracking-wide">PDF</span>
+                </div>
+                <p className="text-xs font-bold text-slate-800 max-w-xs truncate" title={comprobanteFile.name}>
+                  {comprobanteFile.name}
+                </p>
+                <span className="text-[11px] text-slate-500 font-mono mt-0.5">
+                  {(comprobanteFile.size / 1024).toFixed(0)} KB
+                </span>
+                {comprobantePreview && (
+                  <div className="flex items-center gap-2 mt-3">
+                    <a
+                      href={comprobantePreview}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="px-3 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <span>Ver documento</span>
+                      <span className="text-[10px]">↗</span>
+                    </a>
+                  </div>
+                )}
+              </div>
+            ) : comprobantePreview ? (
+              <img src={comprobantePreview} className="max-h-64 rounded" alt="Comprobante" />
+            ) : (
+              <div className="text-xs text-gray-400">
+                {comprobanteFile ? comprobanteFile.name : "Subir comprobante (Imagen o PDF)"}
+              </div>
+            )}
           </div>
-          {comprobantePreview && (
-            <button type="button" onClick={onQuitarComprobante}
-              className="text-[11px] mt-1 font-medium hover:underline" style={{ color: "#ef4444" }}>Quitar comprobante</button>
+          {(comprobantePreview || comprobanteFile) && (
+            <div className="flex items-center justify-between mt-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (comprobanteInputRef.current) comprobanteInputRef.current.value = ""
+                  onQuitarComprobante()
+                }}
+                className="text-[11px] font-medium hover:underline cursor-pointer"
+                style={{ color: "#ef4444" }}
+              >
+                Quitar comprobante
+              </button>
+              <button
+                type="button"
+                onClick={() => comprobanteInputRef.current?.click()}
+                className="text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                Cambiar archivo
+              </button>
+            </div>
           )}
           {paymentTouched.comprobante && paymentErrors.comprobante && <p className="text-[11px] mt-1 text-red-500">{paymentErrors.comprobante}</p>}
         </div>

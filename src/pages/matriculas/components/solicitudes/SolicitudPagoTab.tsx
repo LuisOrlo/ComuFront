@@ -12,7 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import { fixImageUrl } from "../../AprobacionUtils"
+import { fixImageUrl, isPdfUrl } from "../../AprobacionUtils"
 import { PagoPreAprobacionSection, type PagoPreAprobacionRef } from "../../PagoPreAprobacionSection"
 import { AjustePrecioPanel } from "./AjustePrecioPanel"
 import type { MetodoPagoItem } from "@/components/finanzas/MetodosPagoSplitInput"
@@ -168,6 +168,8 @@ export function SolicitudPagoTab(props: SolicitudPagoTabProps) {
 
   const rawFecha = selected.pago?.comprobante?.fecha_pago_declarada || ""
   const fechaDisplay = rawFecha ? (rawFecha.includes("T") ? rawFecha.split("T")[0] : rawFecha) : ""
+  const comprobanteUrl = selected.pago?.comprobante?.url || null
+  const isPdfComprobante = isPdfUrl(comprobanteUrl)
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
@@ -385,14 +387,26 @@ export function SolicitudPagoTab(props: SolicitudPagoTabProps) {
                       ${Number(dm.monto).toLocaleString("es-EC", { minimumFractionDigits: 2 })}
                     </span>
                     {dm.comprobantes && dm.comprobantes.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setExpandedImageUrl(fixImageUrl(dm.comprobantes![0]))}
-                        className="text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-                        title="Ver foto de comprobante"
-                      >
-                        Ver foto
-                      </button>
+                      isPdfUrl(dm.comprobantes[0]) ? (
+                        <a
+                          href={fixImageUrl(dm.comprobantes[0])}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-bold text-red-600 hover:text-red-800 hover:underline"
+                          title="Abrir comprobante PDF"
+                        >
+                          Ver PDF
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedImageUrl(fixImageUrl(dm.comprobantes![0]))}
+                          className="text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                          title="Ver foto de comprobante"
+                        >
+                          Ver foto
+                        </button>
+                      )
                     )}
                   </div>
                 </div>
@@ -406,20 +420,29 @@ export function SolicitudPagoTab(props: SolicitudPagoTabProps) {
           <span className="block text-xs font-bold text-slate-700 mb-1.5">Archivo de Comprobante</span>
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#fd761a] flex items-center justify-center shrink-0 border border-orange-100">
-                <HugeiconsIcon icon={Image01Icon} size={18} />
+              <div className={cn(
+                "w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border",
+                isPdfComprobante && !selected.pago?.comprobante?.comprobante_purgado
+                  ? "bg-red-50 text-red-600 border-red-100"
+                  : "bg-orange-50 text-[#fd761a] border-orange-100"
+              )}>
+                {isPdfComprobante && !selected.pago?.comprobante?.comprobante_purgado ? (
+                  <span className="text-[10px] font-extrabold tracking-wide">PDF</span>
+                ) : (
+                  <HugeiconsIcon icon={Image01Icon} size={18} />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-900 truncate">
-                  {selected.pago?.comprobante?.url && !selected.pago?.comprobante?.comprobante_purgado
-                    ? "Comprobante_Pago_Adjunto.jpg"
+                  {comprobanteUrl && !selected.pago?.comprobante?.comprobante_purgado
+                    ? (isPdfComprobante ? "Comprobante_Pago_Adjunto.pdf" : "Comprobante_Pago_Adjunto.jpg")
                     : selected.pago?.comprobante?.comprobante_purgado
                       ? "Comprobante purgado"
                       : "Sin comprobante adjunto"}
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  {selected.pago?.comprobante?.url && !selected.pago?.comprobante?.comprobante_purgado
-                    ? "Archivo fotográfico de respaldo"
+                  {comprobanteUrl && !selected.pago?.comprobante?.comprobante_purgado
+                    ? (isPdfComprobante ? "Documento PDF de respaldo" : "Archivo fotográfico de respaldo")
                     : "Pendiente de adjuntar comprobante"}
                 </p>
               </div>
@@ -430,7 +453,7 @@ export function SolicitudPagoTab(props: SolicitudPagoTabProps) {
               <input
                 ref={comprobanteRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf,.pdf"
                 className="hidden"
                 onChange={handleUploadComprobante}
               />
@@ -475,21 +498,44 @@ export function SolicitudPagoTab(props: SolicitudPagoTabProps) {
           </div>
 
           {/* Inline preview */}
-          {expandedComprobante && selected.pago?.comprobante?.url && !selected.pago?.comprobante?.comprobante_purgado && (
+          {expandedComprobante && comprobanteUrl && !selected.pago?.comprobante?.comprobante_purgado && (
             <div className="mt-3 rounded-2xl border border-slate-200 overflow-hidden bg-slate-900/5 p-2 text-center">
-              <img
-                src={fixImageUrl(selected.pago.comprobante.url)}
-                alt="Comprobante"
-                className="w-full object-contain max-h-[420px] rounded-xl cursor-pointer hover:opacity-95 transition-opacity"
-                onError={() =>
-                  setSelected((prev) => ({
-                    ...prev,
-                    pago: { ...prev.pago, comprobante: { ...prev.pago?.comprobante, comprobante_purgado: true } },
-                  }))
-                }
-                onClick={() => setExpandedImageUrl(fixImageUrl(selected.pago!.comprobante!.url!))}
-              />
-              <p className="text-[11px] text-slate-400 mt-1">Haz clic sobre la imagen para ampliar</p>
+              {isPdfComprobante ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-2 py-1 bg-white rounded-xl border border-slate-200/80">
+                    <span className="text-xs font-bold text-slate-700">Vista previa PDF</span>
+                    <a
+                      href={fixImageUrl(comprobanteUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      Abrir en nueva pestaña ↗
+                    </a>
+                  </div>
+                  <iframe
+                    src={fixImageUrl(comprobanteUrl)}
+                    title="Comprobante de pago PDF"
+                    className="w-full h-[460px] rounded-xl border border-slate-200 bg-white"
+                  />
+                </div>
+              ) : (
+                <>
+                  <img
+                    src={fixImageUrl(comprobanteUrl)}
+                    alt="Comprobante"
+                    className="w-full object-contain max-h-[420px] rounded-xl cursor-pointer hover:opacity-95 transition-opacity"
+                    onError={() =>
+                      setSelected((prev) => ({
+                        ...prev,
+                        pago: { ...prev.pago, comprobante: { ...prev.pago?.comprobante, comprobante_purgado: true } },
+                      }))
+                    }
+                    onClick={() => setExpandedImageUrl(fixImageUrl(comprobanteUrl))}
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">Haz clic sobre la imagen para ampliar</p>
+                </>
+              )}
             </div>
           )}
 

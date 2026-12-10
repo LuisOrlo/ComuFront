@@ -13,7 +13,7 @@ type Paso = 1 | 2
 
 const pasos = [
   { num: 1 as Paso, label: "Datos del Estudiante" },
-  { num: 2 as Paso, label: "Método de Pago" },
+  { num: 2 as Paso, label: "Comprobante de Pago" },
 ]
 
 const getLocalDateString = () => {
@@ -50,7 +50,7 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [cedulaFile, setCedulaFile] = useState<File | null>(null)
   const [cedulaPreview, setCedulaPreview] = useState<string | null>(null)
-  const [metodoPago, setMetodoPago] = useState("")
+  const [metodoPago, setMetodoPago] = useState("transferencia")
   const [montoDeclarado, setMontoDeclarado] = useState("")
   const [fechaPago, setFechaPago] = useState(getLocalDateString())
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null)
@@ -80,10 +80,9 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
   }, [estudiante, cedulaFile, errors])
 
   const step2CanSubmit = useMemo(() => {
-    if (!metodoPago) return false
     if (!comprobanteFile) return false
     return Object.keys(paymentErrors).length === 0
-  }, [metodoPago, comprobanteFile, paymentErrors])
+  }, [comprobanteFile, paymentErrors])
 
   const sanitizeInput = (campo: string, valor: string): string => {
     if (campo === "telefono") return valor.replace(/[^0-9]/g, "").slice(0, 10)
@@ -219,12 +218,11 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
 
   const validateStep2 = (): boolean => {
     const errs: Record<string, string> = {}
-    if (!metodoPago) errs.metodoPago = "Selecciona un método de pago"
     if (!comprobanteFile) {
       errs.comprobante = "Adjunta el comprobante de pago"
     }
     setPaymentErrors(errs)
-    setPaymentTouched({ metodoPago: true, comprobante: true })
+    setPaymentTouched({ comprobante: true })
     return Object.keys(errs).length === 0
   }
 
@@ -241,7 +239,7 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
       const esCompleto = precioCurso > 0 && montoNum >= precioCurso
 
       formData.append("tipo_pago", esCompleto ? "completo" : "abono")
-      formData.append("tipo_comprobante", metodoPago)
+      formData.append("tipo_comprobante", metodoPago || "transferencia")
       formData.append("fecha_pago_declarada", localDate)
       formData.append("nombres", estudiante.nombres.trim())
       formData.append("apellidos", estudiante.apellidos.trim())
@@ -334,6 +332,7 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
           fechaPago={fechaPago}
           showFechaPago={false}
           hideAmount
+          hideMetodoPago
           comprobanteFile={comprobanteFile}
           comprobantePreview={comprobantePreview}
           paymentErrors={paymentErrors}
@@ -375,8 +374,9 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
               return
             }
             const MAX = 20 * 1024 * 1024
-            if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
-              setPaymentErrors((prev) => ({ ...prev, comprobante: "Solo se permiten imágenes (JPG, PNG) o PDF" }))
+            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+            if (!file.type.startsWith("image/") && !isPdf) {
+              setPaymentErrors((prev) => ({ ...prev, comprobante: "Solo se permiten imágenes (JPG, PNG, WEBP) o PDF" }))
               return
             }
             if (file.size > MAX) {
@@ -384,7 +384,7 @@ export function FormularioMatriculaDirecta({ curso, onSuccess }: FormularioMatri
               return
             }
             setComprobanteFile(file)
-            setComprobantePreview(file.type.startsWith("image/") ? URL.createObjectURL(file) : null)
+            setComprobantePreview(URL.createObjectURL(file))
             setPaymentTouched((prev) => ({ ...prev, comprobante: true }))
             setPaymentErrors((prev) => {
               const n = { ...prev }

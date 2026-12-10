@@ -51,8 +51,8 @@ const nivelesEducativos = [
 
 const placeholders: Record<string, string> = {
   cedula: "Cédula o DNI",
-  nombres: "Juan",
-  apellidos: "Pérez",
+  apellidos: "Ej: Pérez Gómez",
+  nombres: "Ej: Juan Carlos",
   telefono: "0987654321",
   correo: "correo@ejemplo.com",
 }
@@ -145,40 +145,26 @@ export function DatosEstudianteStep({
     })
   }
 
-  const [cedulaTab, setCedulaTab] = useState<"imagen" | "pdf">("imagen")
   const isPdfSelected = Boolean(cedulaFile && (cedulaFile.type === "application/pdf" || cedulaFile.name.toLowerCase().endsWith(".pdf")))
-  const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
+  const MAX_FILE_BYTES = 20 * 1024 * 1024 // 20 MB
 
   const handleFileProcess = (file: File) => {
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     const isImage = file.type.startsWith("image/")
 
     if (!isPdf && !isImage) {
-      setErrors(prev => ({ ...prev, cedulaFile: "Formato no válido. Debe ser una imagen (JPG, PNG) o un archivo PDF." }))
+      setErrors(prev => ({ ...prev, cedulaFile: "Formato no válido. Debe ser una imagen (JPG, PNG, WEBP) o un archivo PDF." }))
       if (cedulaInputRef.current) cedulaInputRef.current.value = ""
       return
     }
 
-    if (isPdf) {
-      setCedulaTab("pdf")
-      if (file.size > MAX_PDF_BYTES) {
-        setErrors(prev => ({
-          ...prev,
-          cedulaFile: `El documento PDF supera el tamaño máximo permitido de 20 MB (${(file.size / (1024 * 1024)).toFixed(1)} MB). Por favor comprímalo o elija otro archivo.`
-        }))
-        if (cedulaInputRef.current) cedulaInputRef.current.value = ""
-        return
-      }
-    } else {
-      setCedulaTab("imagen")
-      if (file.size > MAX_PDF_BYTES) {
-        setErrors(prev => ({
-          ...prev,
-          cedulaFile: `La imagen supera el tamaño máximo permitido de 20 MB (${(file.size / (1024 * 1024)).toFixed(1)} MB). Por favor elija una imagen más liviana.`
-        }))
-        if (cedulaInputRef.current) cedulaInputRef.current.value = ""
-        return
-      }
+    if (file.size > MAX_FILE_BYTES) {
+      setErrors(prev => ({
+        ...prev,
+        cedulaFile: `El archivo supera el tamaño máximo permitido de 20 MB (${(file.size / (1024 * 1024)).toFixed(1)} MB). Por favor elija un archivo más liviano.`
+      }))
+      if (cedulaInputRef.current) cedulaInputRef.current.value = ""
+      return
     }
 
     setCedulaFile(file)
@@ -212,16 +198,18 @@ export function DatosEstudianteStep({
           {touched.cedula && errors.cedula && <p className="text-[11px] mt-1 text-red-500">{errors.cedula}</p>}
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1.5">Nombres</label>
-          <input type="text" value={estudiante.nombres} onChange={e => updateEstudiante("nombres", e.target.value)} onBlur={() => blurEstudiante("nombres")} placeholder={placeholders.nombres}
-            className="w-full px-3.5 py-2.5 rounded-lg text-sm border outline-none" style={{ borderColor: touched.nombres && errors.nombres ? "#ef4444" : COLORS.BORDER_SUBTLE }} />
-          {touched.nombres && errors.nombres && <p className="text-[11px] mt-1 text-red-500">{errors.nombres}</p>}
-        </div>
-        <div>
-          <label className="block text-xs font-medium mb-1.5">Apellidos</label>
+          <label className="block text-xs font-medium mb-1.5">Apellidos completos</label>
           <input type="text" value={estudiante.apellidos} onChange={e => updateEstudiante("apellidos", e.target.value)} onBlur={() => blurEstudiante("apellidos")} placeholder={placeholders.apellidos}
             className="w-full px-3.5 py-2.5 rounded-lg text-sm border outline-none" style={{ borderColor: touched.apellidos && errors.apellidos ? "#ef4444" : COLORS.BORDER_SUBTLE }} />
+          <p className="text-[11px] mt-1 text-slate-400">Favor ingresar apellidos completos.</p>
           {touched.apellidos && errors.apellidos && <p className="text-[11px] mt-1 text-red-500">{errors.apellidos}</p>}
+        </div>
+        <div>
+          <label className="block text-xs font-medium mb-1.5">Nombres completos</label>
+          <input type="text" value={estudiante.nombres} onChange={e => updateEstudiante("nombres", e.target.value)} onBlur={() => blurEstudiante("nombres")} placeholder={placeholders.nombres}
+            className="w-full px-3.5 py-2.5 rounded-lg text-sm border outline-none" style={{ borderColor: touched.nombres && errors.nombres ? "#ef4444" : COLORS.BORDER_SUBTLE }} />
+          <p className="text-[11px] mt-1 text-slate-400">Favor ingresar nombres completos.</p>
+          {touched.nombres && errors.nombres && <p className="text-[11px] mt-1 text-red-500">{errors.nombres}</p>}
         </div>
         <div>
           <label className="block text-xs font-medium mb-1.5">Teléfono</label>
@@ -329,70 +317,19 @@ export function DatosEstudianteStep({
         </div>
       </div>
       <div className="pt-2">
-        {/* Selector de Pestaña: Imagen vs PDF */}
-        <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
-          <div>
-            <label className="block text-xs font-semibold" style={{ color: COLORS.CHARCOAL }}>
-              Cédula de Identidad <span className="text-gray-400 font-normal">({cedulaTab === "imagen" ? "Fotografía" : "Documento PDF"})</span>
-            </label>
-            <p className="text-[11px] text-gray-500">
-              {cedulaTab === "imagen"
-                ? "Suba una foto clara o escaneo de la cédula (JPG, PNG o WEBP)."
-                : "Suba el documento digital de la cédula en PDF (máximo 20 MB)."}
-            </p>
-          </div>
-          <div className="flex p-0.5 rounded-lg bg-gray-100 border" style={{ borderColor: COLORS.BORDER_SUBTLE }}>
-            <button
-              key="tab-img"
-              type="button"
-              onClick={() => {
-                setCedulaTab("imagen")
-                if (isPdfSelected) {
-                  setCedulaFile(null)
-                  setCedulaPreview(null)
-                  if (cedulaInputRef.current) cedulaInputRef.current.value = ""
-                  setErrors(prev => { const n = { ...prev }; delete n.cedulaFile; return n })
-                }
-              }}
-              className="px-2.5 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-              style={{
-                backgroundColor: cedulaTab === "imagen" ? "white" : "transparent",
-                color: cedulaTab === "imagen" ? COLORS.ACCENT : COLORS.TEXT_MUTED,
-                boxShadow: cedulaTab === "imagen" ? "0 1px 2px rgba(0,0,0,0.06)" : "none"
-              }}
-            >
-              <HugeiconsIcon icon={ImageAdd02Icon} size={14} />
-              <span>Imagen</span>
-            </button>
-            <button
-              key="tab-pdf"
-              type="button"
-              onClick={() => {
-                setCedulaTab("pdf")
-                if (cedulaFile && !isPdfSelected) {
-                  setCedulaFile(null)
-                  setCedulaPreview(null)
-                  if (cedulaInputRef.current) cedulaInputRef.current.value = ""
-                  setErrors(prev => { const n = { ...prev }; delete n.cedulaFile; return n })
-                }
-              }}
-              className="px-2.5 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-              style={{
-                backgroundColor: cedulaTab === "pdf" ? "white" : "transparent",
-                color: cedulaTab === "pdf" ? COLORS.ACCENT : COLORS.TEXT_MUTED,
-                boxShadow: cedulaTab === "pdf" ? "0 1px 2px rgba(0,0,0,0.06)" : "none"
-              }}
-            >
-              <span className="font-extrabold text-[9px] px-1 py-0.5 bg-red-100 text-red-600 rounded leading-none">PDF</span>
-              <span>Documento PDF</span>
-            </button>
-          </div>
+        <div className="mb-2">
+          <label className="block text-xs font-semibold" style={{ color: COLORS.CHARCOAL }}>
+            Cédula de Identidad <span className="text-gray-400 font-normal">(Imagen o PDF)</span>
+          </label>
+          <p className="text-[11px] text-gray-500">
+            Suba una foto clara, escaneo o documento PDF de la cédula (JPG, PNG, WEBP o PDF · máx. 20 MB).
+          </p>
         </div>
 
         <input
           ref={cedulaInputRef}
           type="file"
-          accept={cedulaTab === "pdf" ? "application/pdf,.pdf" : "image/*"}
+          accept="image/*,application/pdf,.pdf"
           className="hidden"
           onChange={e => {
             const file = e.target.files?.[0]
@@ -445,21 +382,9 @@ export function DatosEstudianteStep({
             )
           ) : (
             <div className="flex flex-col items-center gap-2 text-xs text-gray-400 py-3">
-              {cedulaTab === "pdf" ? (
-                <>
-                  <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center font-bold text-xs shadow-xs">
-                    PDF
-                  </div>
-                  <span className="font-medium text-slate-600">Haz clic o arrastra el PDF aquí</span>
-                  <span className="text-[10px] text-gray-400">Tamaño máximo permitido: 20 MB</span>
-                </>
-              ) : (
-                <>
-                  <HugeiconsIcon icon={ImageAdd02Icon} size={32} />
-                  <span className="font-medium text-slate-600">Haz clic o arrastra la foto aquí</span>
-                  <span className="text-[10px] text-gray-400">Formatos admitidos: JPG, PNG, WEBP</span>
-                </>
-              )}
+              <HugeiconsIcon icon={ImageAdd02Icon} size={32} />
+              <span className="font-medium text-slate-600">Haz clic o arrastra tu archivo aquí</span>
+              <span className="text-[10px] text-gray-400">Formatos admitidos: JPG, PNG, WEBP o PDF (máx. 20 MB)</span>
             </div>
           )}
         </div>
