@@ -90,11 +90,6 @@ function formatearMoneda(valor: number): string {
   })}`
 }
 
-function formatearCategoria(categoria: string): string {
-  if (!categoria) return "General"
-  return categoria.charAt(0).toUpperCase() + categoria.slice(1)
-}
-
 export function OfertaAcademicaPublicaPage() {
   const [cursos, setCursos] = useState<CursoPublicoCartelera[]>([])
   const [loading, setLoading] = useState(true)
@@ -102,7 +97,7 @@ export function OfertaAcademicaPublicaPage() {
 
   // Filtros en cliente
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoPublicoFiltro>("todos")
-  const [categoriaFiltro, setCategoriaFiltro] = useState("")
+  const [catalogoFiltro, setCatalogoFiltro] = useState("")
   const [ciudadFiltro, setCiudadFiltro] = useState("")
   const [modalidadFiltro, setModalidadFiltro] = useState("")
   const [search, setSearch] = useState("")
@@ -127,10 +122,10 @@ export function OfertaAcademicaPublicaPage() {
     cargarCursos()
   }, [])
 
-  const categoriasDisponibles = useMemo(() => {
+  const catalogosDisponibles = useMemo(() => {
     const set = new Set<string>()
     cursos.forEach((c) => {
-      if (c.categoria) set.add(c.categoria)
+      if (c.catalogo_nombre) set.add(c.catalogo_nombre)
     })
     return Array.from(set).sort((a, b) => a.localeCompare(b))
   }, [cursos])
@@ -146,16 +141,16 @@ export function OfertaAcademicaPublicaPage() {
   const cursosBaseFiltrados = useMemo(() => {
     const term = search.trim().toLowerCase()
     return cursos.filter((c) => {
-      if (categoriaFiltro && c.categoria !== categoriaFiltro) return false
+      if (catalogoFiltro && c.catalogo_nombre !== catalogoFiltro) return false
       if (ciudadFiltro && (c.ciudad || "") !== ciudadFiltro) return false
       if (modalidadFiltro && c.modalidad.toLowerCase() !== modalidadFiltro) return false
       if (term) {
-        const texto = `${c.nombre} ${c.categoria} ${c.ciudad || ""} ${c.modalidad}`.toLowerCase()
+        const texto = `${c.nombre} ${c.catalogo_nombre} ${c.ciudad || ""} ${c.modalidad}`.toLowerCase()
         if (!texto.includes(term)) return false
       }
       return true
     })
-  }, [cursos, categoriaFiltro, ciudadFiltro, modalidadFiltro, search])
+  }, [cursos, catalogoFiltro, ciudadFiltro, modalidadFiltro, search])
 
   const conteos = useMemo(() => {
     let porIniciar = 0
@@ -177,12 +172,12 @@ export function OfertaAcademicaPublicaPage() {
   }, [cursosBaseFiltrados, estadoFiltro])
 
   const tieneFiltrosActivos = Boolean(
-    estadoFiltro !== "todos" || categoriaFiltro || ciudadFiltro || modalidadFiltro || search.trim()
+    estadoFiltro !== "todos" || catalogoFiltro || ciudadFiltro || modalidadFiltro || search.trim()
   )
 
   const limpiarFiltros = () => {
     setEstadoFiltro("todos")
-    setCategoriaFiltro("")
+    setCatalogoFiltro("")
     setCiudadFiltro("")
     setModalidadFiltro("")
     setSearch("")
@@ -293,7 +288,7 @@ export function OfertaAcademicaPublicaPage() {
               </div>
             </div>
 
-            {/* Buscador + Categoría + Ciudad */}
+            {/* Buscador + Catálogo + Ciudad */}
             <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-xs flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 min-w-[200px]">
                 <HugeiconsIcon
@@ -305,7 +300,7 @@ export function OfertaAcademicaPublicaPage() {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar por nombre, categoría o ciudad..."
+                  placeholder="Buscar por curso, catálogo o ciudad..."
                   aria-label="Buscar cursos"
                   className="w-full pl-10 pr-8 py-2 bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 outline-none focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all"
                 />
@@ -321,18 +316,18 @@ export function OfertaAcademicaPublicaPage() {
                 )}
               </div>
 
-              {categoriasDisponibles.length > 0 && (
-                <div className="relative min-w-[165px]">
+              {catalogosDisponibles.length > 0 && (
+                <div className="relative min-w-[180px]">
                   <select
-                    value={categoriaFiltro}
-                    onChange={(e) => setCategoriaFiltro(e.target.value)}
-                    aria-label="Filtrar por categoría"
+                    value={catalogoFiltro}
+                    onChange={(e) => setCatalogoFiltro(e.target.value)}
+                    aria-label="Filtrar por catálogo"
                     className="w-full appearance-none bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-bold text-slate-700 outline-none cursor-pointer focus:border-[#fd761a] focus:ring-2 focus:ring-[#fd761a]/20 transition-all"
                   >
-                    <option value="">Todas las categorías</option>
-                    {categoriasDisponibles.map((cat) => (
+                    <option value="">Todos los catálogos</option>
+                    {catalogosDisponibles.map((cat) => (
                       <option key={cat} value={cat}>
-                        {formatearCategoria(cat)}
+                        {cat}
                       </option>
                     ))}
                   </select>
@@ -420,7 +415,7 @@ export function OfertaAcademicaPublicaPage() {
             <p className="text-xs text-slate-500 mt-1 max-w-md leading-relaxed">
               {cursos.length === 0
                 ? "Vuelve pronto para consultar nuestras nuevas fechas de inicio."
-                : "Prueba quitando algún filtro de ciudad, categoría o modalidad para ver toda la oferta disponible."}
+                : "Prueba quitando algún filtro de ciudad, catálogo o modalidad para ver toda la oferta disponible."}
             </p>
             {tieneFiltrosActivos && (
               <button
@@ -462,17 +457,17 @@ export function OfertaAcademicaPublicaPage() {
                     />
 
                     <div className="p-5 space-y-4">
-                      {/* Categoría + Estado */}
+                      {/* Nombre del catálogo + Estado */}
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span
-                          className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wide border"
+                          className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold tracking-wide border"
                           style={{
                             color: curso.color || COLORS.ACCENT,
                             backgroundColor: `color-mix(in srgb, ${curso.color || COLORS.ACCENT} 10%, white)`,
                             borderColor: `color-mix(in srgb, ${curso.color || COLORS.ACCENT} 28%, transparent)`,
                           }}
                         >
-                          {formatearCategoria(curso.categoria)}
+                          {curso.catalogo_nombre}
                         </span>
 
                         <span

@@ -192,8 +192,7 @@ export interface ModuloPublicoPrecio {
 export interface CursoPublicoCartelera {
   id: string
   nombre: string
-  catalogo_nombre: string | null
-  categoria: string
+  catalogo_nombre: string
   color: string
   horas_totales: number | null
   modalidad: "presencial" | "virtual" | string
