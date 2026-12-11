@@ -45,6 +45,7 @@ const TareasPage = lazyNamed(() => import("@/pages/tareas/TareasPage"), "TareasP
 const CuentasPage = lazyNamed(() => import("@/pages/cuentas/CuentasPage"), "CuentasPage")
 const NuevaMatriculaPublicaPage = lazyNamed(() => import("@/pages/matriculas/NuevaMatriculaPublicaPage"), "NuevaMatriculaPublicaPage")
 const MatriculaCursoPublicaPage = lazyNamed(() => import("@/pages/matriculas/MatriculaCursoPublicaPage"), "MatriculaCursoPublicaPage")
+const OfertaAcademicaPublicaPage = lazyNamed(() => import("@/pages/cursos/OfertaAcademicaPublicaPage"), "OfertaAcademicaPublicaPage")
 const AprobacionMatriculasPage = lazyNamed(() => import("@/pages/matriculas/AprobacionMatriculasPage"), "AprobacionMatriculasPage")
 const AprobacionSolicitudPage = lazyNamed(() => import("@/pages/matriculas/AprobacionSolicitudPage"), "AprobacionSolicitudPage")
 const AprobacionTallerPage = lazyNamed(() => import("@/pages/matriculas/AprobacionTallerPage"), "AprobacionTallerPage")
@@ -432,6 +433,7 @@ function App() {
           <Routes>
             <Route path="/matricula/nueva" element={<NuevaMatriculaPublicaPage />} />
             <Route path="/matricula/curso/:id" element={<MatriculaCursoPublicaPage />} />
+            <Route path="/oferta/academica" element={<OfertaAcademicaPublicaPage />} />
             <Route path="/verificar-certificados" element={<VerificarCertificadosPage />} />
             <Route path="/agenda-publica" element={<AgendaPublicaPage />} />
             <Route path="/documentos" element={<DocumentosPublicosPage />} />

@@ -183,6 +183,39 @@ export interface CursoFilters {
   fecha_hasta?: string
 }
 
+export interface ModuloPublicoPrecio {
+  numero_orden: number
+  nombre_modulo: string
+  precio_base: number
+}
+
+export interface CursoPublicoCartelera {
+  id: string
+  nombre: string
+  catalogo_nombre: string | null
+  categoria: string
+  color: string
+  horas_totales: number | null
+  modalidad: "presencial" | "virtual" | string
+  ciudad: string | null
+  estado_publico: "por_iniciar" | "recien_iniciado"
+  fecha_inicio: string | null
+  fecha_fin: string | null
+  horario: {
+    dias: number[]
+    hora_inicio: string | null
+    hora_fin: string | null
+    nombre_referencial?: string | null
+  } | null
+  precio_base: number
+  precio_inscripcion: number
+  cantidad_modulos: number
+  modulos: ModuloPublicoPrecio[]
+  tiene_precios_diferenciados: boolean
+  subtotal_modulos: number
+  precio_total: number
+}
+
 // ============================================================================
 // TIPOS Y INTERFACES - NOTIFICACIONES
 // ============================================================================
@@ -543,6 +576,18 @@ export const cursosService = {
     )
 
     return response.data.data
+  },
+
+  /**
+   * GET /api/cursos-publicos
+   * Cartelera pública informativa de cursos por iniciar o recién iniciados (máx. 14 días)
+   */
+  async getCarteleraPublica(diasDesdeInicio: number = 14): Promise<CursoPublicoCartelera[]> {
+    const response = await api.get<{ data: CursoPublicoCartelera[] }>(
+      "/cursos-publicos",
+      { params: { dias_desde_inicio: diasDesdeInicio } }
+    )
+    return response.data.data ?? []
   },
 
   /**
